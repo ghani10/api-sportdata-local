@@ -1,0 +1,824 @@
+<!DOCTYPE html>
+<html lang="id">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>BAGAN PERTANDINGAN — Sportdata Live</title>
+<link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=DM+Mono:wght@400;500&family=Barlow+Condensed:wght@300;400;600;700;900&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #080a0f;
+    --surface: #0e1118;
+    --surface2: #141720;
+    --border: #1e2433;
+    --accent: #e8c547;
+    --accent2: #ff4d4d;
+    --text: #e8eaf0;
+    --muted: #4a5068;
+    --win: #2dce6e;
+    --lose: #ff4040;
+    --font-display: 'Bebas Neue', sans-serif;
+    --font-mono: 'DM Mono', monospace;
+    --font-body: 'Barlow Condensed', sans-serif;
+  }
+
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg);
+    color: var(--text);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── NOISE OVERLAY ── */
+  body::before {
+    content: '';
+    position: fixed; inset: 0;
+    background-image: url("data:image/svg+xml,%3Csvg viewBox='0 0 256 256' xmlns='http://www.w3.org/2000/svg'%3E%3Cfilter id='noise'%3E%3CfeTurbulence type='fractalNoise' baseFrequency='0.9' numOctaves='4' stitchTiles='stitch'/%3E%3C/filter%3E%3Crect width='100%25' height='100%25' filter='url(%23noise)' opacity='0.04'/%3E%3C/svg%3E");
+    pointer-events: none; z-index: 1000; opacity: 0.5;
+  }
+
+  /* ── HEADER ── */
+  header {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 16px 28px;
+    border-bottom: 1px solid var(--border);
+    background: var(--surface);
+    position: sticky; top: 0; z-index: 100;
+  }
+
+  .logo {
+    font-family: var(--font-display);
+    font-size: 22px; letter-spacing: 3px;
+    color: var(--accent);
+    display: flex; align-items: center; gap: 10px;
+  }
+  .logo span { color: var(--muted); font-size: 13px; letter-spacing: 1px; font-family: var(--font-mono); }
+
+  .header-actions { display: flex; gap: 10px; align-items: center; }
+
+  /* ── API CONFIG BAR ── */
+  .config-bar {
+    background: var(--surface2);
+    border-bottom: 1px solid var(--border);
+    padding: 10px 28px;
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+  }
+  .config-bar label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: 1px; }
+  .config-bar input {
+    background: var(--bg); border: 1px solid var(--border); color: var(--text);
+    font-family: var(--font-mono); font-size: 12px; padding: 5px 10px; border-radius: 4px;
+    width: 260px; outline: none;
+    transition: border-color .2s;
+  }
+  .config-bar input:focus { border-color: var(--accent); }
+  .status-dot {
+    width: 8px; height: 8px; border-radius: 50%; background: var(--muted);
+    transition: background .3s;
+  }
+  .status-dot.online { background: var(--win); box-shadow: 0 0 8px var(--win); }
+  .status-dot.error  { background: var(--lose); box-shadow: 0 0 8px var(--lose); }
+
+  /* ── MAIN LAYOUT ── */
+  .main { display: grid; grid-template-columns: 280px 1fr; height: calc(100vh - 102px); }
+
+  /* ── SIDEBAR ── */
+  .sidebar {
+    background: var(--surface);
+    border-right: 1px solid var(--border);
+    display: flex; flex-direction: column;
+    overflow: hidden;
+  }
+
+  .sidebar-header {
+    padding: 16px 18px 10px;
+    border-bottom: 1px solid var(--border);
+  }
+  .sidebar-header h3 {
+    font-family: var(--font-display); font-size: 18px; letter-spacing: 2px; color: var(--accent);
+  }
+
+  .filter-row {
+    padding: 10px 18px;
+    display: flex; gap: 6px; flex-wrap: wrap;
+    border-bottom: 1px solid var(--border);
+  }
+  .filter-btn {
+    font-family: var(--font-mono); font-size: 10px; letter-spacing: 1px;
+    padding: 4px 8px; border-radius: 3px;
+    border: 1px solid var(--border); background: transparent; color: var(--muted);
+    cursor: pointer; text-transform: uppercase; transition: all .15s;
+  }
+  .filter-btn:hover { border-color: var(--accent); color: var(--accent); }
+  .filter-btn.active { background: var(--accent); color: var(--bg); border-color: var(--accent); font-weight: 500; }
+
+  .search-wrap { padding: 10px 18px; }
+  .search-wrap input {
+    width: 100%; background: var(--surface2); border: 1px solid var(--border);
+    color: var(--text); font-family: var(--font-mono); font-size: 12px;
+    padding: 7px 10px; border-radius: 4px; outline: none;
+    transition: border-color .2s;
+  }
+  .search-wrap input:focus { border-color: var(--accent); }
+  .search-wrap input::placeholder { color: var(--muted); }
+
+  .cat-list { overflow-y: auto; flex: 1; padding: 6px 0; }
+  .cat-item {
+    padding: 9px 18px; cursor: pointer;
+    border-left: 3px solid transparent;
+    transition: all .15s;
+    display: flex; align-items: flex-start; gap: 10px;
+  }
+  .cat-item:hover { background: var(--surface2); border-left-color: var(--muted); }
+  .cat-item.active { background: rgba(232,197,71,0.07); border-left-color: var(--accent); }
+  .cat-item .cat-name { font-size: 12px; line-height: 1.4; color: var(--text); }
+  .cat-item .cat-badges { display: flex; gap: 4px; margin-top: 4px; }
+  .badge {
+    font-family: var(--font-mono); font-size: 9px; letter-spacing: .5px; text-transform: uppercase;
+    padding: 2px 5px; border-radius: 2px;
+  }
+  .badge-m { background: rgba(70,120,255,0.15); color: #6b9fff; }
+  .badge-f { background: rgba(255,100,180,0.15); color: #ff88cc; }
+  .badge-team { background: rgba(232,197,71,0.15); color: var(--accent); }
+  .badge-ind  { background: rgba(100,200,120,0.1); color: #7ddba0; }
+
+  /* ── CONTENT AREA ── */
+  .content {
+    overflow-y: auto;
+    padding: 24px 28px;
+    background: var(--bg);
+  }
+
+  /* ── CATEGORY TITLE ── */
+  .cat-title-bar {
+    display: flex; align-items: center; justify-content: space-between;
+    margin-bottom: 24px; flex-wrap: wrap; gap: 12px;
+  }
+  .cat-title-bar h2 {
+    font-family: var(--font-display); font-size: 28px; letter-spacing: 2px;
+    line-height: 1.1;
+  }
+  .cat-title-bar h2 small {
+    display: block; font-family: var(--font-mono); font-size: 11px;
+    color: var(--muted); letter-spacing: 2px; margin-bottom: 2px;
+  }
+
+  /* ── BUTTONS ── */
+  .btn {
+    font-family: var(--font-body); font-weight: 700; font-size: 13px; letter-spacing: 1.5px;
+    text-transform: uppercase; padding: 9px 18px; border-radius: 4px; border: none;
+    cursor: pointer; transition: all .15s; display: flex; align-items: center; gap: 7px;
+  }
+  .btn-primary { background: var(--accent); color: var(--bg); }
+  .btn-primary:hover { background: #f5d568; transform: translateY(-1px); }
+  .btn-ghost { background: transparent; color: var(--text); border: 1px solid var(--border); }
+  .btn-ghost:hover { border-color: var(--accent); color: var(--accent); }
+  .btn-danger { background: rgba(255,77,77,0.12); color: var(--accent2); border: 1px solid rgba(255,77,77,0.3); }
+  .btn-danger:hover { background: rgba(255,77,77,0.2); }
+  .btn:disabled { opacity: .4; cursor: not-allowed; transform: none; }
+
+  /* ── LOADING ── */
+  .loading {
+    display: flex; align-items: center; justify-content: center;
+    min-height: 300px; flex-direction: column; gap: 16px;
+  }
+  .spinner {
+    width: 36px; height: 36px; border: 2px solid var(--border);
+    border-top-color: var(--accent); border-radius: 50%;
+    animation: spin .7s linear infinite;
+  }
+  @keyframes spin { to { transform: rotate(360deg); } }
+  .loading p { font-family: var(--font-mono); font-size: 12px; color: var(--muted); letter-spacing: 2px; }
+
+  /* ── ERROR ── */
+  .error-box {
+    background: rgba(255,64,64,0.08); border: 1px solid rgba(255,64,64,0.25);
+    border-radius: 6px; padding: 20px 24px;
+    font-family: var(--font-mono); font-size: 13px; color: var(--accent2);
+    display: flex; gap: 14px; align-items: flex-start;
+  }
+  .error-box .err-icon { font-size: 22px; flex-shrink: 0; }
+
+  /* ── EMPTY ── */
+  .empty-state {
+    min-height: 400px; display: flex; flex-direction: column;
+    align-items: center; justify-content: center; gap: 12px;
+    color: var(--muted);
+  }
+  .empty-state .icon { font-size: 48px; opacity: .3; }
+  .empty-state p { font-family: var(--font-mono); font-size: 12px; letter-spacing: 2px; text-transform: uppercase; }
+
+  /* ── BRACKET / BAGAN ── */
+  .bracket-wrap { overflow-x: auto; padding-bottom: 20px; }
+  .bracket {
+    display: flex; gap: 0; min-width: max-content;
+    align-items: stretch;
+  }
+
+  .round-col {
+    display: flex; flex-direction: column;
+    min-width: 200px;
+  }
+  .round-header {
+    font-family: var(--font-display); font-size: 13px; letter-spacing: 2px;
+    color: var(--muted); text-align: center; padding: 8px 0 12px;
+    text-transform: uppercase;
+  }
+  .round-matches {
+    display: flex; flex-direction: column;
+    flex: 1; justify-content: space-around;
+    gap: 6px; padding: 0 8px;
+  }
+
+  .match-pair {
+    position: relative;
+    display: flex; flex-direction: column; gap: 2px;
+    animation: fadeInUp .3s ease both;
+  }
+  @keyframes fadeInUp {
+    from { opacity: 0; transform: translateY(8px); }
+    to   { opacity: 1; transform: translateY(0); }
+  }
+
+  .competitor {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: 3px;
+    padding: 7px 10px;
+    display: flex; align-items: center; gap: 8px;
+    font-size: 12px; font-weight: 600;
+    transition: all .15s;
+    cursor: default; position: relative;
+    min-height: 34px;
+  }
+  .competitor:hover { border-color: var(--muted); }
+  .competitor.winner { border-color: var(--win); background: rgba(45,206,110,0.06); }
+  .competitor.winner .comp-name { color: var(--win); }
+  .competitor.loser  { opacity: .45; }
+  .competitor.bye    { opacity: .3; font-style: italic; }
+
+  .comp-seed {
+    font-family: var(--font-mono); font-size: 9px; color: var(--muted);
+    background: var(--surface2); padding: 1px 4px; border-radius: 2px;
+    flex-shrink: 0; min-width: 20px; text-align: center;
+  }
+  .comp-nation {
+    font-family: var(--font-mono); font-size: 9px; color: var(--muted);
+    letter-spacing: 1px;
+  }
+  .comp-name { flex: 1; line-height: 1.3; }
+  .comp-club { font-size: 10px; color: var(--muted); font-weight: 400; }
+  .comp-score {
+    font-family: var(--font-mono); font-size: 12px; font-weight: 500;
+    color: var(--accent); margin-left: auto; flex-shrink: 0;
+  }
+
+  .match-vs {
+    text-align: center; font-family: var(--font-mono);
+    font-size: 9px; color: var(--border); letter-spacing: 1px; padding: 1px 0;
+  }
+
+  /* ── CONNECTOR LINES ── */
+  .connector {
+    position: absolute; right: -9px; top: 50%;
+    width: 9px; height: 1px; background: var(--border);
+  }
+
+  /* ── STATS ROW ── */
+  .stats-row {
+    display: grid; grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+    gap: 12px; margin-bottom: 24px;
+  }
+  .stat-card {
+    background: var(--surface); border: 1px solid var(--border); border-radius: 6px;
+    padding: 14px 16px;
+  }
+  .stat-card .val {
+    font-family: var(--font-display); font-size: 32px; color: var(--accent); line-height: 1;
+  }
+  .stat-card .label {
+    font-family: var(--font-mono); font-size: 10px; color: var(--muted);
+    letter-spacing: 1.5px; text-transform: uppercase; margin-top: 4px;
+  }
+
+  /* ── AUTO ROTATE ── */
+  .rotate-bar {
+    display: flex; align-items: center; gap: 12px; flex-wrap: wrap;
+    padding: 12px 0; border-top: 1px solid var(--border); margin-top: 24px;
+  }
+  .rotate-bar label { font-family: var(--font-mono); font-size: 11px; color: var(--muted); }
+  .rotate-bar select, .rotate-bar input[type=number] {
+    background: var(--surface2); border: 1px solid var(--border); color: var(--text);
+    font-family: var(--font-mono); font-size: 12px; padding: 5px 8px; border-radius: 4px;
+    outline: none;
+  }
+  .progress-bar-wrap {
+    flex: 1; min-width: 150px; height: 3px; background: var(--border); border-radius: 2px; overflow: hidden;
+  }
+  .progress-bar { height: 100%; background: var(--accent); width: 0%; transition: width linear; }
+
+  /* ── RAW JSON TOGGLE ── */
+  .raw-toggle { margin-top: 20px; }
+  .raw-toggle summary {
+    font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+    cursor: pointer; letter-spacing: 1px; text-transform: uppercase;
+    padding: 8px 0; user-select: none;
+  }
+  .raw-toggle summary:hover { color: var(--accent); }
+  .raw-json {
+    background: var(--surface2); border: 1px solid var(--border); border-radius: 4px;
+    padding: 16px; font-family: var(--font-mono); font-size: 11px; color: var(--muted);
+    overflow-x: auto; max-height: 350px; overflow-y: auto;
+    white-space: pre; margin-top: 8px;
+  }
+
+  /* ── SCROLLBAR ── */
+  ::-webkit-scrollbar { width: 5px; height: 5px; }
+  ::-webkit-scrollbar-track { background: var(--bg); }
+  ::-webkit-scrollbar-thumb { background: var(--border); border-radius: 3px; }
+  ::-webkit-scrollbar-thumb:hover { background: var(--muted); }
+
+  @media (max-width: 768px) {
+    .main { grid-template-columns: 1fr; }
+    .sidebar { height: 220px; }
+  }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="logo">
+    ⛩ SPORTDATA BAGAN
+    <span>LIVE BRACKET VIEWER</span>
+  </div>
+  <div class="header-actions">
+    <button class="btn btn-primary" id="btnRandom">
+      🎲 Random Kategori
+    </button>
+  </div>
+</header>
+
+<div class="config-bar">
+  <label>API Base URL</label>
+  <input type="text" id="apiBase" value="http://localhost:3000" placeholder="http://localhost:3000">
+  <div class="status-dot" id="statusDot" title="Status koneksi API"></div>
+  <button class="btn btn-ghost" style="padding:5px 12px;font-size:11px" onclick="checkHealth()">Cek Koneksi</button>
+  <span id="statusText" style="font-family:var(--font-mono);font-size:11px;color:var(--muted)">—</span>
+</div>
+
+<div class="main">
+  <!-- SIDEBAR: daftar kategori -->
+  <div class="sidebar">
+    <div class="sidebar-header">
+      <h3>KATEGORI</h3>
+    </div>
+    <div class="filter-row">
+      <button class="filter-btn active" data-filter="all">Semua</button>
+      <button class="filter-btn" data-filter="m">Putra</button>
+      <button class="filter-btn" data-filter="f">Putri</button>
+      <button class="filter-btn" data-filter="individual">Perorangan</button>
+      <button class="filter-btn" data-filter="team">Beregu</button>
+    </div>
+    <div class="search-wrap">
+      <input type="text" id="catSearch" placeholder="Cari kategori..." autocomplete="off">
+    </div>
+    <div class="cat-list" id="catList">
+      <div class="loading"><div class="spinner"></div></div>
+    </div>
+  </div>
+
+  <!-- MAIN CONTENT: bracket viewer -->
+  <div class="content" id="content">
+    <div class="empty-state">
+      <div class="icon">🥋</div>
+      <p>Pilih kategori untuk melihat bagan</p>
+      <p style="font-size:10px;margin-top:4px;color:var(--border)">atau klik Random Kategori</p>
+    </div>
+  </div>
+</div>
+
+<script>
+// ── STATE ────────────────────────────────────────────────────────────────────
+const state = {
+  categories: [],
+  currentCatid: null,
+  currentData: null,
+  filterGender: 'all',
+  filterType: 'all',
+  rotateTimer: null,
+  rotateProgress: null,
+};
+
+// ── UTILS ────────────────────────────────────────────────────────────────────
+const apiBase = () => document.getElementById('apiBase').value.replace(/\/$/, '');
+
+async function apiFetch(path) {
+  const res = await fetch(apiBase() + path);
+  if (!res.ok) throw new Error(`HTTP ${res.status}`);
+  return res.json();
+}
+
+function setStatus(ok, msg) {
+  const dot = document.getElementById('statusDot');
+  const txt = document.getElementById('statusText');
+  dot.className = 'status-dot ' + (ok ? 'online' : 'error');
+  txt.textContent = msg;
+}
+
+// ── HEALTH CHECK ─────────────────────────────────────────────────────────────
+async function checkHealth() {
+  try {
+    const d = await apiFetch('/api/health');
+    setStatus(true, `✓ OK — ${d.propsCount} props loaded`);
+  } catch(e) {
+    setStatus(false, `✗ ${e.message}`);
+  }
+}
+
+// ── LOAD CATEGORIES ──────────────────────────────────────────────────────────
+async function loadCategories() {
+  try {
+    const d = await apiFetch('/api/draw/categories');
+    state.categories = d.data;
+    renderCatList();
+  } catch(e) {
+    document.getElementById('catList').innerHTML =
+      `<div style="padding:18px;font-family:var(--font-mono);font-size:11px;color:var(--lose)">
+        Gagal load: ${e.message}<br>
+        <span style="color:var(--muted)">Pastikan API server berjalan</span>
+      </div>`;
+  }
+}
+
+function renderCatList() {
+  const query = document.getElementById('catSearch').value.toLowerCase();
+  let list = state.categories;
+
+  if (state.filterGender !== 'all') list = list.filter(c => c.gender === state.filterGender);
+  if (state.filterType === 'team') list = list.filter(c => c.type === 'team');
+  if (state.filterType === 'individual') list = list.filter(c => c.type === 'individual');
+  if (query) list = list.filter(c => c.name.toLowerCase().includes(query));
+
+  const html = list.map(c => `
+    <div class="cat-item ${c.catid === state.currentCatid ? 'active' : ''}"
+         onclick="loadDraw(${c.catid})">
+      <div>
+        <div class="cat-name">${c.name}</div>
+        <div class="cat-badges">
+          <span class="badge ${c.gender === 'male' ? 'badge-m' : 'badge-f'}">${c.genderLabel}</span>
+          <span class="badge ${c.type === 'team' ? 'badge-team' : 'badge-ind'}">${c.typeLabel}</span>
+        </div>
+      </div>
+    </div>
+  `).join('');
+
+  document.getElementById('catList').innerHTML = html ||
+    `<div style="padding:18px;font-family:var(--font-mono);font-size:11px;color:var(--muted)">Tidak ada kategori</div>`;
+}
+
+// ── LOAD DRAW DATA ────────────────────────────────────────────────────────────
+async function loadDraw(catid, isRandom = false) {
+  state.currentCatid = catid;
+  renderCatList();
+
+  const content = document.getElementById('content');
+  content.innerHTML = `<div class="loading"><div class="spinner"></div><p>MEMUAT DATA BAGAN...</p></div>`;
+
+  try {
+    const endpoint = isRandom ? '/api/draw/random' : `/api/draw/${catid}`;
+    const d = await apiFetch(endpoint);
+    state.currentData = d;
+    if (isRandom) state.currentCatid = d.catid;
+    renderDraw(d);
+    setStatus(true, `✓ catid=${d.catid}`);
+  } catch(e) {
+    content.innerHTML = `
+      <div class="error-box">
+        <div class="err-icon">⚠</div>
+        <div>
+          <strong>Gagal memuat data bagan</strong><br>
+          <span style="opacity:.7">${e.message}</span><br><br>
+          <span style="font-size:11px;opacity:.5">
+            Pastikan Sportdata Desktop berjalan dan API server bisa menjangkau
+            ${apiBase()}/api/draw/${catid}
+          </span>
+        </div>
+      </div>`;
+    setStatus(false, e.message);
+  }
+}
+
+async function loadRandom() {
+  const content = document.getElementById('content');
+  content.innerHTML = `<div class="loading"><div class="spinner"></div><p>MENGAMBIL KATEGORI RANDOM...</p></div>`;
+  try {
+    const d = await apiFetch('/api/draw/random');
+    state.currentData = d;
+    state.currentCatid = d.catid;
+    renderCatList();
+    renderDraw(d);
+    setStatus(true, `✓ random catid=${d.catid}`);
+  } catch(e) {
+    content.innerHTML = `<div class="error-box"><div class="err-icon">⚠</div><div>${e.message}</div></div>`;
+    setStatus(false, e.message);
+  }
+}
+
+// ── RENDER DRAW ───────────────────────────────────────────────────────────────
+function renderDraw(response) {
+  const content = document.getElementById('content');
+  const { catid, category, data } = response;
+
+  // Hitung stats dari raw data
+  const rounds = extractRounds(data);
+  const totalCompetitors = countCompetitors(data);
+
+  const genderBadge = category
+    ? `<span class="badge ${category.gender === 'male' ? 'badge-m' : 'badge-f'}" style="font-size:11px;padding:3px 8px">
+        ${category.gender === 'male' ? '♂ PUTRA' : '♀ PUTRI'}
+      </span>`
+    : '';
+  const typeBadge = category
+    ? `<span class="badge ${category.type === 'team' ? 'badge-team' : 'badge-ind'}" style="font-size:11px;padding:3px 8px">
+        ${category.type === 'team' ? 'BEREGU' : 'PERORANGAN'}
+      </span>`
+    : '';
+
+  content.innerHTML = `
+    <div class="cat-title-bar">
+      <h2>
+        <small>KATEGORI #${catid}</small>
+        ${category ? category.name : `CAT ID ${catid}`}
+      </h2>
+      <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap">
+        ${genderBadge} ${typeBadge}
+        <button class="btn btn-ghost" onclick="loadDraw(${catid})">↻ Refresh</button>
+        <button class="btn btn-primary" onclick="loadRandom()">🎲 Random Lain</button>
+      </div>
+    </div>
+
+    <div class="stats-row">
+      <div class="stat-card"><div class="val">${totalCompetitors}</div><div class="label">Peserta</div></div>
+      <div class="stat-card"><div class="val">${rounds.length}</div><div class="label">Babak</div></div>
+      <div class="stat-card"><div class="val">${catid}</div><div class="label">Cat ID</div></div>
+    </div>
+
+    <div class="bracket-wrap" id="bracketWrap">
+      ${renderBracket(rounds, data)}
+    </div>
+
+    <div class="rotate-bar" id="rotateBar">
+      <label>AUTO ROTATE:</label>
+      <select id="rotateMode">
+        <option value="off">OFF</option>
+        <option value="random">Random</option>
+        <option value="sequential">Berurutan</option>
+      </select>
+      <label>Interval</label>
+      <input type="number" id="rotateInterval" value="15" min="5" max="120" style="width:60px">
+      <label>detik</label>
+      <button class="btn btn-ghost" style="padding:5px 12px;font-size:11px" onclick="toggleRotate()">▶ Mulai</button>
+      <div class="progress-bar-wrap"><div class="progress-bar" id="progressBar"></div></div>
+    </div>
+
+    <details class="raw-toggle">
+      <summary>RAW JSON RESPONSE</summary>
+      <div class="raw-json">${JSON.stringify(data, null, 2)}</div>
+    </details>
+  `;
+}
+
+// ── EXTRACT ROUNDS ────────────────────────────────────────────────────────────
+function extractRounds(data) {
+  // Sportdata JSON structure varies — we try common patterns
+  if (data && data.drawrecord && data.drawrecord.round) {
+    const r = data.drawrecord.round;
+    return Array.isArray(r) ? r : [r];
+  }
+  if (data && Array.isArray(data.rounds)) return data.rounds;
+  if (data && data.draw) return flattenDraw(data.draw);
+  return [];
+}
+
+function flattenDraw(draw) {
+  // Convert flat draw structure into round arrays
+  if (!draw || !draw.match) return [];
+  const matches = Array.isArray(draw.match) ? draw.match : [draw.match];
+  const byRound = {};
+  matches.forEach(m => {
+    const r = m.round || m.ROUND || 1;
+    if (!byRound[r]) byRound[r] = [];
+    byRound[r].push(m);
+  });
+  return Object.keys(byRound).sort((a,b) => a-b).map(r => ({ roundNumber: r, matches: byRound[r] }));
+}
+
+function countCompetitors(data) {
+  try {
+    const r = extractRounds(data);
+    if (!r.length) return '?';
+    // Count unique non-bye competitors in round 1
+    const r1 = r[0];
+    const matches = r1.match || r1.matches || [];
+    const arr = Array.isArray(matches) ? matches : [matches];
+    const names = new Set();
+    arr.forEach(m => {
+      const comps = getMatchCompetitors(m);
+      comps.forEach(c => { if (c.name && c.name !== 'BYE') names.add(c.name); });
+    });
+    return names.size || '?';
+  } catch { return '?'; }
+}
+
+// ── RENDER BRACKET ────────────────────────────────────────────────────────────
+function renderBracket(rounds, rawData) {
+  if (!rounds.length) {
+    // Fallback: render raw info kalau struktur tidak dikenali
+    return renderRawFallback(rawData);
+  }
+
+  const roundNames = ['BABAK AWAL','32 BESAR','16 BESAR','PEREMPAT FINAL','SEMIFINAL','FINAL','MEDALI'];
+
+  const cols = rounds.map((round, ri) => {
+    const matches = round.match || round.matches || [];
+    const arr = Array.isArray(matches) ? matches : [matches];
+    const roundLabel = roundNames[rounds.length - 1 - (rounds.length - 1 - ri)] ||
+                       `BABAK ${ri + 1}`;
+
+    const matchesHtml = arr.map((m, mi) => renderMatch(m, mi, ri, rounds.length)).join('');
+
+    return `
+      <div class="round-col">
+        <div class="round-header">${roundLabel}</div>
+        <div class="round-matches">${matchesHtml}</div>
+      </div>`;
+  }).join('');
+
+  return `<div class="bracket">${cols}</div>`;
+}
+
+function renderMatch(match, matchIdx, roundIdx, totalRounds) {
+  const comps = getMatchCompetitors(match);
+  const delay = (matchIdx * 50) + (roundIdx * 100);
+
+  const compHtml = comps.map((c, i) => {
+    const isWinner = c.won === true || c.won === '1' || c.result === 'W';
+    const isLoser  = c.lost === true || c.won === '0' || c.result === 'L';
+    const isBye    = !c.name || c.name === 'BYE' || c.name === 'bye';
+    const cls = isBye ? 'bye' : isWinner ? 'winner' : isLoser ? 'loser' : '';
+
+    return `
+      <div class="competitor ${cls}">
+        ${c.seed ? `<span class="comp-seed">${c.seed}</span>` : ''}
+        <div>
+          <div class="comp-name">${isBye ? 'BYE' : (c.name || '?')}</div>
+          ${c.club ? `<div class="comp-club">${c.club}</div>` : ''}
+        </div>
+        ${c.nation ? `<span class="comp-nation">${c.nation}</span>` : ''}
+        ${c.score !== undefined && c.score !== null ? `<span class="comp-score">${c.score}</span>` : ''}
+        ${roundIdx < totalRounds - 1 ? '<div class="connector"></div>' : ''}
+      </div>`;
+  });
+
+  return `
+    <div class="match-pair" style="animation-delay:${delay}ms">
+      ${compHtml[0] || emptyComp(roundIdx < totalRounds - 1)}
+      <div class="match-vs">VS</div>
+      ${compHtml[1] || emptyComp(roundIdx < totalRounds - 1)}
+    </div>`;
+}
+
+function emptyComp(hasConnector) {
+  return `<div class="competitor bye">—${hasConnector ? '<div class="connector"></div>' : ''}</div>`;
+}
+
+function getMatchCompetitors(match) {
+  // Handle multiple Sportdata JSON structures
+  if (!match) return [];
+
+  // Structure: { competitor: [...] }
+  if (match.competitor) {
+    const c = match.competitor;
+    return (Array.isArray(c) ? c : [c]).map(normComp);
+  }
+  // Structure: { aka: {}, ao: {} }
+  if (match.aka || match.ao) {
+    return [match.aka, match.ao].filter(Boolean).map(normComp);
+  }
+  // Structure: { red: {}, blue: {} }
+  if (match.red || match.blue) {
+    return [match.red, match.blue].filter(Boolean).map(normComp);
+  }
+  // Structure: { a: {}, b: {} }
+  if (match.a || match.b) {
+    return [match.a, match.b].filter(Boolean).map(normComp);
+  }
+  return [];
+}
+
+function normComp(c) {
+  if (!c) return { name: 'BYE' };
+  return {
+    name:   c.FIRSTNAME && c.LASTNAME ? `${c.FIRSTNAME} ${c.LASTNAME}` :
+            c.firstname && c.lastname ? `${c.firstname} ${c.lastname}` :
+            c.name || c.NAME || c.FULLNAME || null,
+    nation: c.NATION || c.nation || c.country || null,
+    club:   c.VEREINNAME || c.clubname || c.club || null,
+    seed:   c.SEED || c.seed || null,
+    score:  c.PUNKTE !== undefined ? c.PUNKTE : c.score !== undefined ? c.score : null,
+    won:    c.SIEG === 1 || c.won === true || c.win === '1',
+    result: c.RESULT || c.result || null,
+  };
+}
+
+function renderRawFallback(data) {
+  // Kalau struktur tidak dikenali, tampilkan info ringkas
+  const keys = Object.keys(data || {});
+  return `
+    <div style="font-family:var(--font-mono);font-size:12px;color:var(--muted);padding:20px;
+      background:var(--surface);border:1px solid var(--border);border-radius:6px">
+      <div style="color:var(--accent);margin-bottom:12px">⚠ Struktur JSON tidak dikenali oleh renderer</div>
+      <div>Keys ditemukan: <span style="color:var(--text)">${keys.join(', ')}</span></div>
+      <div style="margin-top:8px;font-size:10px">Data mentah tersedia di bagian RAW JSON di bawah.</div>
+    </div>`;
+}
+
+// ── AUTO ROTATE ───────────────────────────────────────────────────────────────
+let rotateRunning = false;
+let progressInterval = null;
+
+function toggleRotate() {
+  if (rotateRunning) stopRotate();
+  else startRotate();
+}
+
+function startRotate() {
+  rotateRunning = true;
+  document.querySelector('[onclick="toggleRotate()"]').textContent = '⏹ Stop';
+  runRotateStep();
+}
+
+function stopRotate() {
+  rotateRunning = false;
+  clearTimeout(state.rotateTimer);
+  clearInterval(progressInterval);
+  document.querySelector('[onclick="toggleRotate()"]').textContent = '▶ Mulai';
+  const pb = document.getElementById('progressBar');
+  if (pb) pb.style.width = '0%';
+}
+
+async function runRotateStep() {
+  if (!rotateRunning) return;
+  const mode = document.getElementById('rotateMode').value;
+  const secs = parseInt(document.getElementById('rotateInterval').value) || 15;
+
+  // Progress bar
+  const pb = document.getElementById('progressBar');
+  if (pb) {
+    pb.style.transition = 'none'; pb.style.width = '0%';
+    setTimeout(() => { if (pb) { pb.style.transition = `width ${secs}s linear`; pb.style.width = '100%'; } }, 50);
+  }
+
+  try {
+    if (mode === 'random') {
+      await loadRandom();
+    } else {
+      const res = await apiFetch('/api/draw/shuffle/next');
+      state.currentData = res;
+      state.currentCatid = res.catid;
+      renderCatList();
+      renderDraw(res);
+    }
+  } catch(e) { console.warn('Rotate error:', e); }
+
+  if (rotateRunning) {
+    state.rotateTimer = setTimeout(runRotateStep, secs * 1000);
+  }
+}
+
+// ── FILTER & SEARCH ───────────────────────────────────────────────────────────
+document.querySelectorAll('.filter-btn').forEach(btn => {
+  btn.addEventListener('click', () => {
+    const f = btn.dataset.filter;
+    document.querySelectorAll('.filter-btn').forEach(b => b.classList.remove('active'));
+    btn.classList.add('active');
+
+    if (f === 'm' || f === 'f') { state.filterGender = f; state.filterType = 'all'; }
+    else if (f === 'team' || f === 'individual') { state.filterType = f; state.filterGender = 'all'; }
+    else { state.filterGender = 'all'; state.filterType = 'all'; }
+
+    renderCatList();
+  });
+});
+
+document.getElementById('catSearch').addEventListener('input', () => renderCatList());
+document.getElementById('btnRandom').addEventListener('click', loadRandom);
+
+// ── INIT ──────────────────────────────────────────────────────────────────────
+checkHealth();
+loadCategories();
+</script>
+</body>
+</html>
